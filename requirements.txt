@@ -1,0 +1,22 @@
+fastapi>=0.112,<1
+uvicorn[standard]>=0.30,<1
+jinja2>=3.1,<4
+python-multipart>=0.0.9,<1
+
+pandas>=2.2,<3
+python-pptx>=0.6.23,<1
+Pillow>=10.4,<12
+PyPDF2>=3.0,<4
+PyMuPDF>=1.24,<2
+pdf2image>=1.17,<2
+
+langchain==0.2.*
+langchain-community==0.2.*
+langchain-huggingface>=0.0.3
+sentence-transformers>=3.0,<4
+faiss-cpu>=1.8.0
+
+# System tools required by app.py, not installable by pip:
+# - LibreOffice / soffice: converts PPT/PPTX/XLS/XLSX to PDF
+# - poppler-utils: provides pdftoppm, pdfinfo, pdftotext for thumbnails/text fallback
+# On Rocky Linux, run: bash install_system_deps_rocky.sh

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>SQLite FTS5 Search</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body { font-family: system-ui,-apple-system,Segoe UI,Roboto,Apple SD Gothic Neo,Pretendard,sans-serif; margin: 24px; }
+    .wrap { max-width: 880px; margin: 0 auto; }
+    .stat { color:#555; font-size:14px; margin:12px 0 24px; }
+    .card { background:#fff; border:1px solid #e6e6e6; border-radius:16px; padding:20px; box-shadow:0 2px 8px rgba(0,0,0,.04); }
+    input[type=text] { width:100%; font-size:18px; padding:12px 14px; border:1px solid #ddd; border-radius:12px; }
+    .row { display:flex; gap:12px; align-items:center; margin-top:12px; }
+    .row input[type=number] { width:120px; padding:8px 10px; border:1px solid #ddd; border-radius:10px; }
+    .btn { background:#1f6feb; color:#fff; border:none; border-radius:12px; padding:12px 18px; font-size:16px; cursor:pointer; }
+    .btn:hover { filter:brightness(0.96); }
+    .linkbar { margin: 12px 0 20px; font-size: 14px; }
+    .warn { color:#b35b00; font-size:13px; margin-top:8px; }
+    .ok { color:#0a7d39; font-size:13px; margin-top:8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h2>🔎 SQLite FTS5 기반 페이지 검색</h2>
+    <div class="linkbar">
+      <a href="/upload">업로드 & 청킹</a> ·
+      <a href="/reindex" target="_blank">전체 재구축</a> ·
+      <a href="/db/compact" target="_blank">DB 최적화</a> ·
+      <a href="/healthz" target="_blank">헬스체크</a>
+    </div>
+
+    <div class="stat">
+      PDF: <b>{{ pdf_count }}</b> · PPT/PPTX: <b>{{ ppt_count }}</b> · XLS/XLSX: <b>{{ xls_count }}</b><br>
+      DB 페이지: <b>{{ db_pages }}</b> · 청크: <b>{{ db_rows }}</b>
+      {% if not soffice_ok %}
+        <div class="warn">LibreOffice(soffice) 미설치: 변환/썸네일 실패 가능</div>
+      {% endif %}
+      {% if not thumb_ok %}
+        <div class="warn">poppler(pdftoppm) 또는 pdf2image 미설치: 썸네일 생성 불가</div>
+      {% else %}
+        <div class="ok">썸네일/변환 의존성 감지 OK</div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <form action="/search" method="get">
+        <label>검색어 (공백=AND, "문장"=구문검색)</label>
+        <input type="text" name="q" placeholder='예: 장비 사양 "베트남 시장"' autofocus required>
+        <div class="row">
+          <label>TopK</label>
+          <input type="number" name="topk" value="50" min="10" max="200" step="10">
+          <label>썸네일 너비(px)</label>
+          <input type="number" name="width" value="260" min="140" max="400" step="10">
+          <label>DPI</label>
+          <input type="number" name="dpi" value="130" min="96" max="220" step="2">
+          <button class="btn" type="submit">검색</button>
+        </div>
+      </form>
+    </div>
+
+    <p style="margin-top:16px;font-size:13px;color:#666">
+      * 인덱스는 자동 생성되지 않습니다. <a href="/upload">업로드 & 청킹</a>에서 수동으로 실행하세요.<br>
+      * 모든 포맷은 LibreOffice로 PDF 변환 후, 페이지 단위로 검색/썸네일을 처리합니다.
+    </p>
+  </div>
+</body>
+</html>
+

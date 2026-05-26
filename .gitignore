@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime data and generated artifacts
+data/pdf/*
+data/ppt/*
+data/xls/*
+data/thumbs/*
+data/vector_db/*
+!data/**/.gitkeep
+
+# Local backups and logs
+*.bak
+*.bak_*
+*.tmp
+*.log
+nohup.out
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.ipynb_checkpoints/

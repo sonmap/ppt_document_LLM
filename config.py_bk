@@ -1,0 +1,52 @@
+# config.py
+import os
+from pathlib import Path
+
+# -------------------------
+# 경로 설정 (동적 + 환경변수 오버라이드)
+# -------------------------
+# 이 파일이 있는 디렉터리 (예: /home/son/proj08/webppt)
+BASE = str(Path(__file__).resolve().parent)
+
+# 데이터 루트: 환경변수 WEBPPT_DATA_DIR가 있으면 사용, 없으면 BASE/data
+DATA = os.environ.get("WEBPPT_DATA_DIR", str(Path(BASE) / "data"))
+
+PPT_FOLDER      = str(Path(DATA) / "ppt")
+THUMBS_ROOT     = str(Path(DATA) / "thumbs")
+VECTOR_DB_ROOT  = str(Path(DATA) / "vector_db")
+USER_DICT_PATH  = str(Path(DATA) / "user_dict.txt")
+
+# 디렉터리 생성 보장
+Path(PPT_FOLDER).mkdir(parents=True, exist_ok=True)
+Path(THUMBS_ROOT).mkdir(parents=True, exist_ok=True)
+Path(VECTOR_DB_ROOT).mkdir(parents=True, exist_ok=True)
+
+# -------------------------
+# 임베딩 설정 (경고 제거 버전)
+# -------------------------
+# 권장: langchain-huggingface 패키지 사용
+#  pip install -U langchain-huggingface
+EMBED_MODEL_NAME = os.environ.get("EMBED_MODEL_NAME", "sentence-transformers/all-MiniLM-L6-v2")
+
+try:
+    from langchain_huggingface import HuggingFaceEmbeddings  # ✅ 권장 임포트
+except Exception:
+    # 폴백: 설치 안 되어 있으면 커뮤니티 모듈 사용(경고가 다시 보일 수 있음)
+    from langchain_community.embeddings import HuggingFaceEmbeddings  # type: ignore
+    print("[config] WARNING: 'langchain_huggingface' 미설치. "
+          "커뮤니티 모듈로 폴백합니다. `pip install -U langchain-huggingface` 권장.")
+
+# 인덱싱/검색 동일 모델 사용!
+EMBEDDER = HuggingFaceEmbeddings(model_name=EMBED_MODEL_NAME)
+
+__all__ = [
+    "BASE",
+    "DATA",
+    "PPT_FOLDER",
+    "THUMBS_ROOT",
+    "VECTOR_DB_ROOT",
+    "USER_DICT_PATH",
+    "EMBEDDER",
+]
+# Domain dic 
+LEXICON_PATH = str(Path(DATA) / "lexicon.json")

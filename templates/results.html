@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>검색 결과 - {{ query }}</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body { font-family: system-ui,-apple-system,Segoe UI,Roboto,Apple SD Gothic Neo,Pretendard,sans-serif; margin: 24px; }
+    .wrap { max-width: 1320px; margin: 0 auto; }
+    a { color:#1f6feb; text-decoration:none; }
+    .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+    .controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .grid { display:flex; flex-wrap:wrap; gap:16px; }
+    .card { width: {{ thumb_width }}px; border:1px solid #e6e6e6; border-radius:16px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,.04); background:#fff; }
+    .thumb { width:100%; display:block; border-bottom:1px solid #eee; }
+    .thumb-fallback { width: 100%; height: 180px; display:flex; align-items:center; justify-content:center; background:#f5f5f5; color:#999; border-bottom:1px solid #eee; }
+    .meta { padding:10px 12px; font-size:12px; color:#333; font-weight:600; }
+    .prev { padding:0 12px; font-size:12px; color:#555; line-height:1.45; }
+    .actions { display:flex; gap:8px; padding:12px; border-top:1px solid #eee; }
+    .btn { background:#1f6feb; color:#fff; border:none; border-radius:10px; padding:8px 10px; font-size:12px; cursor:pointer; text-decoration:none; display:inline-block; }
+    .btn.secondary { background:#6e7781; }
+    .btn[disabled] { background:#c7c7c7; cursor:not-allowed; }
+    input[type=text] { padding:10px 12px; border:1px solid #ddd; border-radius:10px; min-width:280px; font-size:14px; }
+    input[type=number] { padding:8px 10px; border:1px solid #ddd; border-radius:10px; width:100px; }
+    .pill { background:#f0f6ff; border:1px solid #d0e3ff; color:#084298; padding:6px 10px; border-radius:999px; font-size:12px; }
+    .warn { color:#b35b00; font-size:13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="controls">
+        <a href="/">&larr; 다시 검색</a>
+        <span class="pill">1차 쿼리: <b>{{ query }}</b></span>
+        <span>결과: <b id="count">{{ results|length }}</b>개</span>
+        {% if thumb_notice %}
+          <span class="warn">참고: 썸네일 의존성(poppler/pdf2image) 미설치 시 일부가 보이지 않을 수 있습니다.</span>
+        {% endif %}
+      </div>
+
+      <!-- 2차 정교 재검색 (서버) -->
+      <form action="/search" method="get" class="controls">
+        <input type="hidden" name="q" value="{{ query }}">
+        <input type="hidden" name="topk" value="{{ topk }}">
+        <input type="hidden" name="width" value="{{ thumb_width }}">
+        <input type="hidden" name="dpi" value="{{ dpi }}">
+        <input type="text" name="rq" placeholder='2차 쿼리 (예: "하노이" 장비 사양)' value="{{ rq or '' }}">
+        <button class="btn" type="submit">정교 재검색(서버)</button>
+      </form>
+
+      <!-- 즉시 필터 (클라이언트) -->
+      <div class="controls">
+        <input type="text" id="q2" placeholder="현재 결과에서 즉시 필터 (공백=AND, &quot;문장&quot;=구문)">
+        <button class="btn secondary" type="button" onclick="clearFilter()">필터 해제</button>
+      </div>
+    </div>
+
+    {% if results|length == 0 %}
+      <p>결과가 없습니다. 2차 쿼리를 완화하거나 비워서 다시 시도해보세요.</p>
+    {% else %}
+      <div id="grid" class="grid">
+        {% for r in results %}
+          <div class="card" data-text="{{ r.data_text|e }}">
+            {% if r.thumb_url %}
+              <img class="thumb" src="{{ r.thumb_url }}" alt="{{ r.unit_label }} {{ r.slide }}">
+            {% else %}
+              <div class="thumb-fallback">No thumbnail</div>
+            {% endif %}
+            <div class="meta">{{ r.filename }} · {{ r.unit_label }} {{ r.slide }} · score {{ '%.2f' % r.score }}</div>
+            <div class="prev">{{ r.preview }}</div>
+            <div class="actions">
+              <a class="btn secondary" href="{{ r.orig_url }}" download>원본 다운로드</a>
+              {% if r.pdf_url %}
+                <a class="btn" href="{{ r.pdf_url }}" download>PDF 다운로드</a>
+              {% else %}
+                <a class="btn" href="#" disabled>PDF 다운로드</a>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+  <script>
+    // 공백 AND, "문장" 구문 → 카드 data-text 대상 즉시 필터
+    const q2 = document.getElementById('q2');
+    const grid = document.getElementById('grid');
+    const count = document.getElementById('count');
+
+    function tokenize(s) {
+      if (!s) return [];
+      const rx = /"([^"]+)"|(\S+)/g;
+      const terms = [];
+      let m;
+      while ((m = rx.exec(s)) !== null) {
+        terms.push((m[1] || m[2]).toLowerCase());
+      }
+      return terms;
+    }
+
+    function clientFilter() {
+      const terms = tokenize(q2.value.trim());
+      let shown = 0;
+      if (!grid) return;
+      for (const card of grid.children) {
+        const text = (card.getAttribute('data-text') || '').toLowerCase();
+        const ok = terms.every(t => text.includes(t));
+        card.style.display = ok ? '' : 'none';
+        if (ok) shown++;
+      }
+      if (count) count.textContent = shown;
+    }
+
+    function clearFilter() {
+      q2.value = '';
+      clientFilter();
+    }
+
+    if (q2) {
+      q2.addEventListener('input', clientFilter);
+    }
+  </script>
+</body>
+</html>
+
