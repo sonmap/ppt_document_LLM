@@ -18,6 +18,9 @@ spec:
         app.kubernetes.io/name: ppt-document-llm
     spec:
       automountServiceAccountToken: false
+      # GHCR packages are private by default; create this read-only pull secret out of band.
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -30,7 +33,7 @@ spec:
         - name: web
           # PoC bootstrap tag. Once the CI build publishes a sha-<commit> tag,
           # commit that immutable tag here for reproducible GitOps updates.
-          image: ghcr.io/sonmap/ppt_document_llm:main
+          image: ghcr.io/sonmap/ppt-document-llm:main
           imagePullPolicy: Always
           ports:
             - name: http

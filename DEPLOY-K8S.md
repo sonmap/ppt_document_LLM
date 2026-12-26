@@ -28,14 +28,15 @@ kubectl get pods -n argocd
 main 브랜치로 변경이 병합되면 GitHub Actions의 **Build and publish container**가
 Docker Build 및 /healthz와 홈페이지 Smoke Test를 수행하고 GHCR에 다음 두 태그를 Push합니다.
 
-- `ghcr.io/sonmap/ppt_document_llm:main` (초기 테스트용)
-- `ghcr.io/sonmap/ppt_document_llm:sha-<전체 커밋 SHA>` (고정 버전)
+- `ghcr.io/sonmap/ppt-document-llm:main` (초기 테스트용)
+- `ghcr.io/sonmap/ppt-document-llm:sha-<전체 커밋 SHA>` (고정 버전)
 
 수동 실행은 GitHub Actions에서 main 브랜치와 Run workflow를 선택할 수 있습니다.
-최초 패키지는 GitHub Container Registry 설정에 따라 비공개일 수 있습니다.
-공개 소스 이미지의 공개가 적절한 경우 패키지 설정에서 visibility를 Public으로 변경하거나,
-비공개 패키지는 아래와 같이 해당 Namespace의 imagePullSecret을 구성하세요.
-토큰은 Git/YAML에 저장하지 않습니다.
+이미지 패키지 이름을 `ppt-document-llm`으로 지정하고 Dockerfile의 OCI source label로
+저장소를 연결합니다. 기존 `ppt_document_llm` 패키지의 권한 충돌 가능성을 피하기 위한 변경입니다.
+최초 GHCR 패키지는 비공개일 수 있습니다. Deployment는 `ghcr-pull` Secret을 참조하므로
+아래와 같이 해당 Namespace에 읽기 전용 토큰(classic PAT의 `read:packages` 권한 및 패키지 읽기 접근권한)을 설정하세요.
+패키지 공개 여부는 소유자가 별도로 결정합니다. 토큰은 Git/YAML에 저장하지 않습니다.
 
 ```bash
 kubectl create namespace ppt-document --dry-run=client -o yaml | kubectl apply -f -
@@ -46,9 +47,10 @@ kubectl create secret docker-registry ghcr-pull -n ppt-document \
 unset GHCR_TOKEN GHCR_USER
 ```
 
-비공개 이미지의 경우 `k8s/deployment.yaml`의 Pod spec에
-`imagePullSecrets: [{name: ghcr-pull}]`을 추가하여 커밋한 후 Sync하세요.
-공개 이미지는 Secret이 필요 없습니다. 패키지 접근 권한 및 GitHub Actions 권한을 확인하세요.
+Deployment에 `imagePullSecrets: [{name: ghcr-pull}]`이 포함되어 있습니다.
+소유자가 패키지를 공개로 전환하기로 결정했다면 이 참조를 Git에서 제거할 수 있습니다.
+이미지 Push에 `denied`가 발생하면 패키지의 Manage Actions access에서 이 저장소에 Write 접근을 부여하세요.
+기존에 Bound 상태인 PVC는 이미지 변경과 무관하므로 삭제하거나 축소하지 마세요.
 
 ## 3. Argo CD 등록 (k8s01)
 
