@@ -31,9 +31,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: web
-          # PoC bootstrap tag. Once the CI build publishes a sha-<commit> tag,
-          # commit that immutable tag here for reproducible GitOps updates.
-          image: ghcr.io/sonmap/ppt-document-llm:main
+          # Immutable CI-published image tag; change after each validated release.
+          image: ghcr.io/sonmap/ppt-document-llm:sha-2edcdf40bbd48d8136f1501bddf2d8bd69c7e859
           imagePullPolicy: Always
           ports:
             - name: http
