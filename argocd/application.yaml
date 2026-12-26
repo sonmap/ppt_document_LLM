@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ppt-document-llm
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/sonmap/ppt_document_LLM.git
+    targetRevision: main
+    path: k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ppt-document
+  syncPolicy:
+    # Start with manual Sync so storage and image access can be inspected.
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,66 @@
+name: Build and publish container
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - requirements-runtime.txt
+      - app.py
+      - templates/**
+      - static/**
+      - .github/workflows/container.yml
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - requirements-runtime.txt
+      - app.py
+      - templates/**
+      - static/**
+      - .github/workflows/container.yml
+  workflow_dispatch:
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  IMAGE: ghcr.io/sonmap/ppt_document_llm
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build Linux AMD64 container
+        run: docker build --platform linux/amd64 --tag "$IMAGE:test" .
+      - name: Smoke test web and document dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name ppt-smoke -p 127.0.0.1:18001:8001 "$IMAGE:test"
+          trap 'docker logs ppt-smoke || true; docker rm -f ppt-smoke || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 5 http://127.0.0.1:18001/healthz -o health.json; then
+              break
+            fi
+            sleep 2
+          done
+          test -s health.json
+          python3 -c 'import json; d=json.load(open("health.json")); assert all(d.get(k) is True for k in ["ok","soffice","pdftoppm","pdfinfo","pdftotext","pdf2image","pymupdf"]), d'
+          curl -fsS --max-time 10 http://127.0.0.1:18001/ -o /dev/null
+      - name: Publish GHCR tags
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE:test" "$IMAGE:sha-$GITHUB_SHA"
+          docker tag "$IMAGE:test" "$IMAGE:main"
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:main"
+          docker logout ghcr.io
