@@ -24,7 +24,7 @@ concurrency:
   group: container-${{ github.ref }}
   cancel-in-progress: true
 env:
-  IMAGE: ghcr.io/sonmap/ppt_document_llm
+  IMAGE: ghcr.io/sonmap/ppt-document-llm
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -61,6 +61,7 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag "$IMAGE:test" "$IMAGE:sha-$GITHUB_SHA"
           docker tag "$IMAGE:test" "$IMAGE:main"
-          docker push "$IMAGE:sha-$GITHUB_SHA"
           docker push "$IMAGE:main"
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker buildx imagetools inspect "$IMAGE:main"
           docker logout ghcr.io
