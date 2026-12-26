@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ppt-document-data
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  # Uses the cluster's default StorageClass. Select a local/block filesystem
+  # class explicitly before syncing if the default is NFS/SMB or unsuitable.
+  # storageClassName: local-block-storage
+  resources:
+    requests:
+      storage: 100Gi

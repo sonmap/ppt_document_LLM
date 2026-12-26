@@ -1,0 +1,9 @@
+# Explicit allowlist: never send documents, SQLite DB, secrets, or old local configs to the builder.
+**
+!Dockerfile
+!requirements-runtime.txt
+!app.py
+!templates/
+!templates/**
+!static/
+!static/**
