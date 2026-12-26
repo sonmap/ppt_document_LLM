@@ -30,7 +30,8 @@
     </div>
 
     <div class="stat">
-      PDF: <b>{{ pdf_count }}</b> · PPT/PPTX: <b>{{ ppt_count }}</b> · XLS/XLSX: <b>{{ xls_count }}</b><br>
+      원본 PDF: <b>{{ pdf_count }}</b> · PPT/PPTX: <b>{{ ppt_count }}</b> · XLS/XLSX: <b>{{ xls_count }}</b><br>
+      변환 PDF: <b>{{ converted_ppt_count + converted_xls_count }}</b> (PPT {{ converted_ppt_count }}, XLS {{ converted_xls_count }})<br>
       DB 페이지: <b>{{ db_pages }}</b> · 청크: <b>{{ db_rows }}</b>
       {% if not soffice_ok %}
         <div class="warn">LibreOffice(soffice) 미설치: 변환/썸네일 실패 가능</div>

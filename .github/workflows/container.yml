@@ -52,6 +52,57 @@ jobs:
           test -s health.json
           python3 -c 'import json; d=json.load(open("health.json")); assert all(d.get(k) is True for k in ["ok","soffice","pdftoppm","pdfinfo","pdftotext","pdf2image","pymupdf"]), d'
           curl -fsS --max-time 10 http://127.0.0.1:18001/ -o /dev/null
+      - name: Verify converted PDF status and indexing
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -i "$IMAGE:test" python - <<'PY'
+          import os
+          from pathlib import Path
+          from urllib.parse import quote
+          import fitz
+          import app as module
+
+          # Synthetic cached output: exercises the UI and existing PDF indexing
+          # without requiring any real user documents.
+          source = module.PPT_DIR / "UI #한글.pptx"
+          source.write_bytes(b"fixture: conversion output is already available")
+          pdf = source.with_suffix(".pdf")
+          with fitz.open() as doc:
+              doc.new_page().insert_text((72, 72), "PPT PDF smoke test")
+              doc.save(pdf)
+          os.utime(pdf, ns=(source.stat().st_mtime_ns, source.stat().st_mtime_ns))
+          pending = module.PPT_DIR / "pending.pptx"
+          pending.write_bytes(b"fixture: PDF not generated yet")
+          expected_url = "/data/ppt/" + quote(pdf.name, safe="")
+          # Test the application's actual rendering functions and indexing,
+          # including the two endpoint contexts, without extra test dependencies.
+          from starlette.requests import Request
+          import asyncio
+          req = Request({"type": "http", "method": "GET", "path": "/upload",
+                         "headers": [], "query_string": b"", "scheme": "http",
+                         "server": ("test", 80), "client": ("test", 1234),
+                         "root_path": "", "app": module.app})
+          html = asyncio.run(module.upload_page(req)).body.decode()
+          assert "변환 완료" in html and "미변환/갱신 필요" in html, html
+          assert expected_url in html and "PDF 열기" in html, html
+          assert f'value="{pdf.name}"' not in html, "derived PDF must not be indexed twice"
+          after = asyncio.run(module.chunk_selected_route(
+              req, files=[source.name], chunk_size=700, overlap=100,
+              mode="rebuild_selected")).body.decode()
+          assert expected_url in after and "변환 완료" in after, after
+          assert "추가 1개" in after, after
+          from unittest.mock import patch
+          with patch.object(module, "ensure_pdf", return_value=None):
+              failed = asyncio.run(module.chunk_selected_route(
+                  req, files=[pending.name], chunk_size=700, overlap=100,
+                  mode="append")).body.decode()
+          assert "PDF 변환 실패 1개" in failed, failed
+          home = asyncio.run(module.index(req)).body.decode()
+          assert "변환 PDF: <b>1</b>" in home, home
+          os.utime(source, ns=(source.stat().st_atime_ns, source.stat().st_mtime_ns + 2_000_000_000))
+          assert module.current_converted_pdf(source) is None, "stale PDF marked ready"
+          PY
       - name: Publish GHCR tags
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:

@@ -10,6 +10,7 @@ SQLite FTS5 기반 통합 검색 서버
 from pathlib import Path
 import os, re, json, sqlite3, subprocess, shutil, math, time
 from typing import List, Dict, Any, Optional, Tuple
+from urllib.parse import quote
 
 from fastapi import FastAPI, Query, Request, UploadFile, File, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -154,6 +155,26 @@ def to_fts_query(q: str) -> str:
     return " AND ".join(parts)
 
 # ---------------- LibreOffice 변환 ----------------
+def current_converted_pdf(src: Path) -> Optional[Path]:
+    """Return a nonempty converted PDF only when it is at least as new as its source."""
+    pdf = src.with_suffix(".pdf")
+    try:
+        if src.is_file() and pdf.is_file() and pdf.stat().st_size > 0:
+            if pdf.stat().st_mtime_ns >= src.stat().st_mtime_ns:
+                return pdf
+    except OSError:
+        pass
+    return None
+
+def office_pdf_status(root: Path, exts: set[str]) -> Dict[str, Optional[str]]:
+    """Show converted PDFs next to their source, not as independent indexing targets."""
+    status = {}
+    for src in root.iterdir():
+        if src.is_file() and _ext(src) in exts:
+            pdf = current_converted_pdf(src)
+            status[src.name] = "/data/" + quote(pdf.relative_to(DATA_DIR).as_posix()) if pdf else None
+    return status
+
 def ensure_pdf(src: Path) -> Optional[Path]:
     """
     src가 PDF면 그대로. 그 외(.ppt/.pptx/.xls/.xlsx)는 LibreOffice로
@@ -174,10 +195,9 @@ def ensure_pdf(src: Path) -> Optional[Path]:
     filt = FILTER_MAP.get(ext)
     convert_to = f"pdf:{filt}" if filt else "pdf"
 
-    pdf_path = src.with_suffix(".pdf")
-    need = (not pdf_path.exists()) or (_file_mtime(pdf_path) < _file_mtime(src))
-    if not need:
-        return pdf_path
+    cached = current_converted_pdf(src)
+    if cached:
+        return cached
     try:
         cmd = [
             "soffice", "--headless",
@@ -194,7 +214,10 @@ def ensure_pdf(src: Path) -> Optional[Path]:
     except Exception as e:
         print(f"[soffice convert error] {src} ({convert_to}): {e}")
         return None
-    return pdf_path if pdf_path.exists() else None
+    result = current_converted_pdf(src)
+    if not result:
+        print(f"[soffice convert error] PDF missing, empty or stale: {src}")
+    return result
 
 # ---------------- PDF 텍스트(페이지 단위) ----------------
 def pdf_pages_text(pdf_path: Path) -> List[Tuple[int, str]]:
@@ -315,6 +338,7 @@ def index_selected(paths: List[Path], chunk_size=700, overlap=100, mode="rebuild
     cur = con.cursor()
 
     added = 0
+    conversion_failures: List[str] = []
     t0 = time.time()
 
     if mode == "rebuild_all":
@@ -331,6 +355,7 @@ def index_selected(paths: List[Path], chunk_size=700, overlap=100, mode="rebuild
     for src in targets:
         pdf = ensure_pdf(src)
         if not pdf:
+            conversion_failures.append(src.name)
             continue
         pages = pdf_pages_text(pdf)
         f_mtime = _file_mtime(src)
@@ -355,7 +380,7 @@ def index_selected(paths: List[Path], chunk_size=700, overlap=100, mode="rebuild
     cnt = db_count(con)
     con.close()
     dt = round(time.time() - t0, 3)
-    return {"added": added, "pages": cnt["pages"], "rows_meta": cnt["rows_meta"], "rows_fts": cnt["rows_fts"], "elapsed_s": dt, "mode": mode}
+    return {"added": added, "pages": cnt["pages"], "rows_meta": cnt["rows_meta"], "rows_fts": cnt["rows_fts"], "elapsed_s": dt, "mode": mode, "conversion_failures": conversion_failures}
 
 # ---------------- 검색 & 2차 재검색 ----------------
 def highlight_preview(text: str, terms: List[str], maxlen=140) -> str:
@@ -481,6 +506,8 @@ async def index(request: Request):
     return templates.TemplateResponse(request, "index.html", {
         "request": request,
         "pdf_count": cnt_pdf, "ppt_count": cnt_ppt, "xls_count": cnt_xls,
+        "converted_ppt_count": len({url for url in office_pdf_status(PPT_DIR, {".ppt", ".pptx"}).values() if url}),
+        "converted_xls_count": len({url for url in office_pdf_status(XLS_DIR, {".xls", ".xlsx"}).values() if url}),
         "db_pages": cnt["pages"], "db_rows": cnt["rows_meta"],
         "thumb_ok": _PDF2IMAGE_OK and _has_pdftoppm(), "soffice_ok": _has_soffice(),
     })
@@ -493,6 +520,8 @@ async def upload_page(request: Request, ok: str = "", msg: str = ""):
     return templates.TemplateResponse(request, "upload.html", {
         "request": request,
         "pdfs": pdfs, "ppts": ppts, "xls": xls,
+        "ppt_pdf_status": office_pdf_status(PPT_DIR, {".ppt", ".pptx"}),
+        "xls_pdf_status": office_pdf_status(XLS_DIR, {".xls", ".xlsx"}),
         "ok": ok, "msg": msg
     })
 
@@ -529,12 +558,17 @@ async def chunk_selected_route(
 
     stats = index_selected([] if mode=="rebuild_all" else selected, chunk_size=chunk_size, overlap=overlap, mode=mode)
     msg = f"mode={mode}, 추가 {stats['added']}개, 페이지 {stats['pages']}, 총 {stats['rows_meta']} 청크 ({stats['elapsed_s']}s)"
+    failures = stats["conversion_failures"]
+    if failures:
+        msg += f" · PDF 변환 실패 {len(failures)}개: " + ", ".join(failures)
     return templates.TemplateResponse(request, "upload.html", {
         "request": request,
         "pdfs": sorted([p.name for p in PDF_DIR.rglob("*") if _ext(p)==".pdf"]),
         "ppts": sorted([p.name for p in PPT_DIR.rglob("*") if _ext(p) in {".ppt",".pptx"}]),
         "xls":  sorted([p.name for p in XLS_DIR.rglob("*") if _ext(p) in {".xlsx",".xls"}]),
-        "ok": "1", "msg": msg
+        "ppt_pdf_status": office_pdf_status(PPT_DIR, {".ppt", ".pptx"}),
+        "xls_pdf_status": office_pdf_status(XLS_DIR, {".xls", ".xlsx"}),
+        "ok": "0" if failures else "1", "msg": msg
     })
 
 @app.get("/search", response_class=HTMLResponse)
@@ -632,7 +666,7 @@ async def reindex(chunk_size: int = 700, overlap: int = 100, force: bool = False
         }
 
     stats = index_selected([], chunk_size=chunk_size, overlap=overlap, mode="rebuild_all")
-    return {"ok": True, **stats}
+    return {"ok": not stats["conversion_failures"], **stats}
 
 @app.get("/db/compact")
 async def db_compact():

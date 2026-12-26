@@ -15,6 +15,10 @@
     ul { list-style: none; padding:0; margin:0; max-height: 260px; overflow:auto; border:1px solid #eee; border-radius:8px; }
     li { padding:6px 8px; border-bottom:1px solid #f2f2f2; display:flex; gap:8px; align-items:center; }
     li:last-child { border-bottom: none; }
+    .pdf-status { font-size:12px; white-space:nowrap; }
+    .pdf-ready { color:#0a7d39; }
+    .pdf-pending { color:#946000; }
+    .pdf-link { font-size:13px; white-space:nowrap; }
     .msg { margin:10px 0; color: {% if ok == '1' %}#0a7d39{% else %}#b35b00{% endif %}; }
     .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
     input[type=number] { width:120px; padding:8px 10px; border:1px solid #ddd; border-radius:10px; }
@@ -37,10 +41,11 @@
 
     <div class="card">
       <h3>🧩 수동 청킹 실행 (LibreOffice → PDF → 페이지 텍스트)</h3>
+      <p style="font-size:13px;color:#555">PPT/XLS 변환 PDF는 원본과 같은 폴더에 저장됩니다. 아래 원본 옆에서 변환 상태와 PDF를 확인할 수 있습니다.</p>
       <form action="/chunk" method="post">
         <div class="list">
           <div class="col">
-            <h4>PDF (/data/pdf)</h4>
+            <h4>원본 PDF (/data/pdf)</h4>
             <ul>
             {% for f in pdfs %}
               <li><label><input type="checkbox" name="files" value="{{ f }}"> {{ f }}</label></li>
@@ -51,7 +56,15 @@
             <h4>PPT/PPTX (/data/ppt)</h4>
             <ul>
             {% for f in ppts %}
-              <li><label><input type="checkbox" name="files" value="{{ f }}"> {{ f }}</label></li>
+              <li>
+                <label><input type="checkbox" name="files" value="{{ f }}"> {{ f }}</label>
+                {% if ppt_pdf_status.get(f) %}
+                  <span class="pdf-status pdf-ready">변환 완료</span>
+                  <a class="pdf-link" href="{{ ppt_pdf_status[f] }}" target="_blank" rel="noopener">PDF 열기</a>
+                {% else %}
+                  <span class="pdf-status pdf-pending">미변환/갱신 필요</span>
+                {% endif %}
+              </li>
             {% endfor %}
             </ul>
           </div>
@@ -59,7 +72,15 @@
             <h4>XLS/XLSX (/data/xls)</h4>
             <ul>
             {% for f in xls %}
-              <li><label><input type="checkbox" name="files" value="{{ f }}"> {{ f }}</label></li>
+              <li>
+                <label><input type="checkbox" name="files" value="{{ f }}"> {{ f }}</label>
+                {% if xls_pdf_status.get(f) %}
+                  <span class="pdf-status pdf-ready">변환 완료</span>
+                  <a class="pdf-link" href="{{ xls_pdf_status[f] }}" target="_blank" rel="noopener">PDF 열기</a>
+                {% else %}
+                  <span class="pdf-status pdf-pending">미변환/갱신 필요</span>
+                {% endif %}
+              </li>
             {% endfor %}
             </ul>
           </div>
